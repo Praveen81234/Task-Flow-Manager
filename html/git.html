@@ -3,9 +3,301 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Git </title>
+    <title>Memory Matrix - Mind Game</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #0a0a1a;
+            color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1 {
+            font-size: 2.2rem;
+            background: linear-gradient(90deg, #00f5ff, #bf00ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 6px;
+            letter-spacing: 2px;
+        }
+
+        .subtitle { color: #888; font-size: 0.9rem; margin-bottom: 20px; }
+
+        .stats {
+            display: flex;
+            gap: 30px;
+            margin-bottom: 20px;
+        }
+
+        .stat {
+            text-align: center;
+            background: #111130;
+            border: 1px solid #222255;
+            border-radius: 10px;
+            padding: 10px 22px;
+        }
+
+        .stat-label { font-size: 0.7rem; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-value { font-size: 1.6rem; font-weight: bold; color: #00f5ff; }
+
+        #message {
+            font-size: 1.1rem;
+            min-height: 30px;
+            margin-bottom: 14px;
+            color: #ffdd57;
+            font-weight: 600;
+            letter-spacing: 1px;
+            transition: color 0.3s;
+        }
+
+        #grid-container {
+            display: grid;
+            gap: 6px;
+            margin-bottom: 22px;
+        }
+
+        .cell {
+            width: 60px;
+            height: 60px;
+            border-radius: 10px;
+            background: #111130;
+            border: 2px solid #222255;
+            cursor: pointer;
+            transition: background 0.15s, transform 0.1s, box-shadow 0.15s;
+        }
+
+        .cell:hover { transform: scale(1.07); border-color: #00f5ff44; }
+
+        .cell.lit {
+            background: linear-gradient(135deg, #00f5ff, #bf00ff);
+            border-color: #00f5ff;
+            box-shadow: 0 0 18px #00f5ff99;
+        }
+
+        .cell.correct {
+            background: linear-gradient(135deg, #00ff88, #00cc66);
+            border-color: #00ff88;
+            box-shadow: 0 0 18px #00ff8899;
+        }
+
+        .cell.wrong {
+            background: linear-gradient(135deg, #ff4444, #cc0000);
+            border-color: #ff4444;
+            box-shadow: 0 0 18px #ff444499;
+            animation: shake 0.3s;
+        }
+
+        @keyframes shake {
+            0%,100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+
+        #btn {
+            padding: 12px 40px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 30px;
+            background: linear-gradient(90deg, #00f5ff, #bf00ff);
+            color: #fff;
+            cursor: pointer;
+            letter-spacing: 1px;
+            transition: transform 0.15s, box-shadow 0.15s;
+            box-shadow: 0 4px 20px #bf00ff55;
+        }
+
+        #btn:hover { transform: scale(1.06); box-shadow: 0 6px 28px #00f5ff66; }
+        #btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+        .lives { display: flex; gap: 6px; margin-bottom: 14px; font-size: 1.4rem; }
+
+        #progress-bar-wrap {
+            width: 300px;
+            height: 8px;
+            background: #111130;
+            border-radius: 10px;
+            margin-bottom: 18px;
+            overflow: hidden;
+        }
+
+        #progress-bar {
+            height: 100%;
+            background: linear-gradient(90deg, #00f5ff, #bf00ff);
+            border-radius: 10px;
+            transition: width 0.4s;
+        }
+    </style>
 </head>
 <body>
-    
+
+<h1>🧠 Memory Matrix</h1>
+<p class="subtitle">Watch the pattern — then recreate it!</p>
+
+<div class="stats">
+    <div class="stat"><div class="stat-label">Level</div><div class="stat-value" id="level">1</div></div>
+    <div class="stat"><div class="stat-label">Score</div><div class="stat-value" id="score">0</div></div>
+    <div class="stat"><div class="stat-label">Best</div><div class="stat-value" id="best">0</div></div>
+</div>
+
+<div class="lives" id="lives"></div>
+
+<div id="progress-bar-wrap"><div id="progress-bar" style="width:0%"></div></div>
+
+<div id="message">Press START to play!</div>
+
+<div id="grid-container"></div>
+
+<button id="btn" onclick="startLevel()">▶ START</button>
+
+<script>
+    let level = 1, score = 0, best = 0, lives = 3;
+    let pattern = [], playerInput = [], gridSize = 3;
+    let isShowing = false, gameActive = false;
+
+    const grid = document.getElementById('grid-container');
+    const msg = document.getElementById('message');
+    const btn = document.getElementById('btn');
+
+    function getGridSize() { return level <= 2 ? 3 : level <= 5 ? 4 : 5; }
+    function getPatternCount() { return Math.min(3 + level, gridSize * gridSize - 1); }
+
+    function buildGrid() {
+        gridSize = getGridSize();
+        grid.style.gridTemplateColumns = `repeat(${gridSize}, 60px)`;
+        grid.innerHTML = '';
+        for (let i = 0; i < gridSize * gridSize; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.dataset.i = i;
+            cell.addEventListener('click', () => onCellClick(i));
+            grid.appendChild(cell);
+        }
+    }
+
+    function renderLives() {
+        document.getElementById('lives').innerHTML = '❤️'.repeat(lives) + '🖤'.repeat(Math.max(0, 3 - lives));
+    }
+
+    function updateStats() {
+        document.getElementById('level').textContent = level;
+        document.getElementById('score').textContent = score;
+        document.getElementById('best').textContent = best;
+        renderLives();
+    }
+
+    function setMessage(text, color = '#ffdd57') {
+        msg.style.color = color;
+        msg.textContent = text;
+    }
+
+    function startLevel() {
+        btn.disabled = true;
+        buildGrid();
+        pattern = [];
+        playerInput = [];
+        gameActive = false;
+
+        const total = gridSize * gridSize;
+        const count = getPatternCount();
+        while (pattern.length < count) {
+            const r = Math.floor(Math.random() * total);
+            if (!pattern.includes(r)) pattern.push(r);
+        }
+
+        setMessage('👀 Watch carefully...');
+        showPattern();
+    }
+
+    function showPattern() {
+        isShowing = true;
+        let i = 0;
+        const cells = grid.querySelectorAll('.cell');
+
+        function flash() {
+            if (i > 0) cells[pattern[i - 1]].classList.remove('lit');
+            if (i < pattern.length) {
+                cells[pattern[i]].classList.add('lit');
+                i++;
+                setTimeout(flash, 600);
+            } else {
+                setTimeout(() => {
+                    cells[pattern[i - 1]]?.classList.remove('lit');
+                    isShowing = false;
+                    gameActive = true;
+                    setMessage('🎯 Now recreate the pattern!', '#00f5ff');
+                    updateProgress();
+                }, 500);
+            }
+        }
+        flash();
+    }
+
+    function onCellClick(index) {
+        if (!gameActive || isShowing) return;
+        const cells = grid.querySelectorAll('.cell');
+        const step = playerInput.length;
+
+        if (pattern[step] === index) {
+            playerInput.push(index);
+            cells[index].classList.add('correct');
+            updateProgress();
+
+            if (playerInput.length === pattern.length) {
+                gameActive = false;
+                score += level * 10;
+                if (score > best) best = score;
+                level++;
+                updateStats();
+                setMessage('✅ Correct! Next level...', '#00ff88');
+                setTimeout(startLevel, 1200);
+            }
+        } else {
+            cells[index].classList.add('wrong');
+            lives--;
+            updateStats();
+            setTimeout(() => cells[index].classList.remove('wrong'), 400);
+
+            if (lives <= 0) {
+                gameActive = false;
+                setMessage('💀 Game Over! Score: ' + score, '#ff4444');
+                highlightAnswer();
+                btn.textContent = '🔄 RESTART';
+                btn.disabled = false;
+                level = 1; score = 0; lives = 3;
+                updateStats();
+            } else {
+                setMessage(`❌ Wrong! ${lives} ${lives === 1 ? 'life' : 'lives'} left`, '#ff6666');
+                playerInput = [];
+                setTimeout(() => {
+                    grid.querySelectorAll('.cell').forEach(c => c.classList.remove('correct'));
+                    updateProgress();
+                    setMessage('🎯 Try again!', '#00f5ff');
+                    gameActive = true;
+                }, 700);
+            }
+        }
+    }
+
+    function highlightAnswer() {
+        const cells = grid.querySelectorAll('.cell');
+        pattern.forEach(i => cells[i].classList.add('lit'));
+    }
+
+    function updateProgress() {
+        const pct = (playerInput.length / pattern.length) * 100;
+        document.getElementById('progress-bar').style.width = pct + '%';
+    }
+
+    // Init
+    buildGrid();
+    updateStats();
+</script>
 </body>
 </html>
